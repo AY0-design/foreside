@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { Sparkles } from "lucide-react";
 import { getModel } from "@/lib/data/source";
 import { summarize, teamBadge } from "@/lib/data/summaries";

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import type { LucideIcon } from "lucide-react";
 import type { Confidence, Status } from "@/lib/types";
 import { cx, pct } from "@/lib/format";

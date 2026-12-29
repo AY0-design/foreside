@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { getModel } from "@/lib/data/source";
 import { teamBadge } from "@/lib/data/summaries";
 import { hotZones } from "@/lib/engine/matchups";

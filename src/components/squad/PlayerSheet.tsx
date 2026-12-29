@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { ArrowDownRight, ArrowUpRight, Crosshair, Minus, ShieldAlert, Shirt, Sparkles } from "lucide-react";
 import type { PlayerSummary } from "@/lib/types";
 import { canAfford, explainSelection, horizonScore, isEligibleReplacement, type Horizon, type Lineup, type Lookup } from "@/lib/engine/squad";

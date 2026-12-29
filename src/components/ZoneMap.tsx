@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import type { ZoneGrid } from "@/lib/types";
 import { attackingShareIn, LANES, ROWS, ZONE_COUNT, zoneLane, zoneName, zoneRatio, zoneRow } from "@/lib/engine/zones";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";

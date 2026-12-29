@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { getModel } from "@/lib/data/source";
@@ -17,6 +17,9 @@ async function findFixture(id: string) {
   const fixture = model.fixtures.find((f) => f.id === Number(id));
   return fixture ? { model, fixture } : null;
 }
+
+/** Rendered on first visit, then cached. */
+export const generateStaticParams = async () => [];
 
 export async function generateMetadata({ params }: PageProps<"/fixtures/[id]">): Promise<Metadata> {
   const found = await findFixture((await params).id);

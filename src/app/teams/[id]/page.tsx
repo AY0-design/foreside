@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Sparkles } from "lucide-react";
 import { getModel } from "@/lib/data/source";
@@ -22,6 +22,9 @@ async function findTeam(id: string) {
   const team = model.teams.find((t) => t.id === Number(id));
   return team ? { model, team } : null;
 }
+
+/** Rendered on first visit, then cached. */
+export const generateStaticParams = async () => [];
 
 export async function generateMetadata({ params }: PageProps<"/teams/[id]">): Promise<Metadata> {
   const found = await findTeam((await params).id);

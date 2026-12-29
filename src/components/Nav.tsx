@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { usePathname } from "next/navigation";
 import { CalendarDays, Crosshair, House, Search, Shield, Shirt, Users, type LucideIcon } from "lucide-react";
 import { cx } from "@/lib/format";

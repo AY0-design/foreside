@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 
 const subscribe = (tick: () => void) => {
@@ -11,22 +11,24 @@ const getSecond = () => Math.floor(Date.now() / 1000) * 1000;
 const getServerSecond = () => null;
 
 /**
- * Live countdown to the FPL deadline, to the second. When it reaches zero the page refreshes,
- * and the server (which re-checks FPL once a deadline passes) moves on to the next gameweek.
+ * After the deadline the first refresh gets the expired page and sets off a new render; the later
+ * ones pick that up. They stop as soon as a new deadline arrives.
  */
+const REFRESH_AT_MS = [1_000, 6_000, 30_000];
+
+/** Live countdown to the FPL deadline, to the second. Past zero, the page moves on to the next gameweek. */
 export function Countdown({ deadline, className }: { deadline: string; className?: string }) {
   const router = useRouter();
   const now = useSyncExternalStore(subscribe, getSecond, getServerSecond);
   const target = new Date(deadline).getTime();
   const s = now === null ? null : Math.max(0, Math.floor((target - now) / 1000));
 
-  const refreshedFor = useRef<string | null>(null);
+  const passed = s === 0;
   useEffect(() => {
-    if (s === 0 && refreshedFor.current !== deadline) {
-      refreshedFor.current = deadline;
-      router.refresh();
-    }
-  }, [s, deadline, router]);
+    if (!passed) return;
+    const timers = REFRESH_AT_MS.map((ms) => setTimeout(() => router.refresh(), ms));
+    return () => timers.forEach(clearTimeout);
+  }, [passed, deadline, router]);
 
   if (s === null) return <span className={className}>—</span>;
   if (s === 0) return <span className={className}>Deadline passed</span>;
