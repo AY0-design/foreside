@@ -1,4 +1,4 @@
-import { FPL, FPL_HEADERS, eventFields, fixtureFields, historyRows, playerFields, type FplBootstrap, type FplFixture, type FplLiveElement, type HistoryRow } from "./fpl-api";
+import { FPL, FPL_HEADERS, eventFields, fixtureFields, historyRows, playerFields, type FplBootstrap, type FplElement, type FplFixture, type FplLiveElement, type HistoryRow } from "./fpl-api";
 import type { Snapshot } from "./fpl";
 
 /**
@@ -25,16 +25,40 @@ async function get<T>(url: string): Promise<T> {
 /** Gameweeks the snapshot already has per-player history for. */
 const syncedGameweeks = (snapshot: Snapshot) => new Set(snapshot.players.flatMap((p) => p.history.map((h) => h.gw)));
 
-export async function fetchLive(snapshot: Snapshot): Promise<LiveFpl> {
+const ELEMENT_KEYS = [
+  "id", "code", "web_name", "first_name", "second_name", "known_name", "team", "element_type", "now_cost", "selected_by_percent", "status",
+  "chance_of_playing_next_round", "news", "minutes", "starts", "expected_goals", "expected_assists", "yellow_cards", "penalties_order",
+  "corners_and_indirect_freekicks_order", "direct_freekicks_order", "total_points", "form", "can_select", "transfers_in_event", "transfers_out_event",
+] as const satisfies readonly (keyof FplElement)[];
+const FIXTURE_KEYS = ["id", "event", "team_h", "team_a", "kickoff_time", "finished", "team_h_score", "team_a_score"] as const satisfies readonly (keyof FplFixture)[];
+
+const pick = <T extends object>(from: T, keys: readonly (keyof T)[]) => Object.fromEntries(keys.filter((k) => k in from).map((k) => [k, from[k]])) as T;
+
+/** Players, gameweeks and fixtures, cut down to the fields we read: the raw payloads are too big to cache. */
+export async function fetchCore(): Promise<Pick<LiveFpl, "bootstrap" | "fixtures">> {
   const [bootstrap, fixtures] = await Promise.all([get<FplBootstrap>(`${FPL}/bootstrap-static/`), get<FplFixture[]>(`${FPL}/fixtures/`)]);
+  return {
+    bootstrap: { events: bootstrap.events, teams: bootstrap.teams, elements: bootstrap.elements.map((el) => pick(el, ELEMENT_KEYS)) },
+    fixtures: fixtures.map((f) => pick(f, FIXTURE_KEYS)),
+  };
+}
+
+/** One finished gameweek's history rows, by player. */
+export async function fetchGameweek(gw: number): Promise<Record<number, HistoryRow>> {
+  return Object.fromEntries(historyRows(gw, (await get<{ elements: FplLiveElement[] }>(`${FPL}/event/${gw}/live/`)).elements));
+}
+
+/** The two fetchers are passed in so the app can put a shared cache in front of them (see source.ts). */
+export async function fetchLive(snapshot: Snapshot, core = fetchCore, gameweek = fetchGameweek): Promise<LiveFpl> {
+  const { bootstrap, fixtures } = await core();
   const synced = syncedGameweeks(snapshot);
   const missing = bootstrap.events.filter((e) => e.finished && !synced.has(e.id)).map((e) => e.id);
-  const rounds = await Promise.all(missing.map(async (gw) => [gw, historyRows(gw, (await get<{ elements: FplLiveElement[] }>(`${FPL}/event/${gw}/live/`)).elements)] as const));
+  const rounds = await Promise.all(missing.map(async (gw) => [gw, await gameweek(gw)] as const));
   return {
     fetchedAt: new Date().toISOString(),
     bootstrap,
     fixtures,
-    newGameweeks: Object.fromEntries(rounds.map(([gw, rows]) => [gw, Object.fromEntries(rows)])),
+    newGameweeks: Object.fromEntries(rounds),
   };
 }
 

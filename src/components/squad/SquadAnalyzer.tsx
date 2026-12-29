@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { AlertOctagon, AlertTriangle, ArrowRight, Check, Info, RotateCcw } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { PlayerSummary, Position } from "@/lib/types";

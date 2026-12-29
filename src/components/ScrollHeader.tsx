@@ -29,7 +29,7 @@ const LAYERS = [
 export function ScrollHeader({ children }: { children: ReactNode }) {
   const scrolled = useSyncExternalStore(subscribe, isScrolled, serverScrolled);
   const pathname = usePathname();
-  if (BARLESS.includes(pathname)) return null;
+  if (BARLESS.some((p) => pathname === p || pathname.startsWith(`${p}/`))) return null;
   return (
     <header className="sticky top-0 z-30">
       <div aria-hidden className={cx("pointer-events-none absolute inset-x-0 top-0 h-24 transition-opacity duration-300", scrolled ? "opacity-100" : "opacity-0")}>

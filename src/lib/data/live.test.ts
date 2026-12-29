@@ -95,13 +95,20 @@ describe.skipIf(!existsSync(file))("getModel with live FPL", () => {
   const snapshot = JSON.parse(readFileSync(file, "utf8")) as Snapshot;
   const fpl = fplFrom(snapshot);
   const starter = snapshot.players.find((p) => p.understat && p.status === "a" && p.minutes > 300)!;
-  let afterCallbacks: (() => Promise<void> | void)[] = [];
+  /** Lifetimes (seconds) the page being rendered was capped to. */
+  let pageLives: number[] = [];
 
   beforeEach(() => {
     vi.resetModules();
     vi.doMock("server-only", () => ({}));
-    vi.doMock("next/server", () => ({ after: (cb: () => void) => afterCallbacks.push(cb) }));
-    afterCallbacks = [];
+    vi.doMock("next/cache", () => ({
+      unstable_cache: <A extends unknown[], R>(fn: (...args: A) => Promise<R>, key: string[], { revalidate }: { revalidate: number }) =>
+        async (...args: A) => {
+          if (key[0] === "page-life") pageLives.push(revalidate);
+          return JSON.parse(JSON.stringify(await fn(...args))) as R; // the real cache stores JSON
+        },
+    }));
+    pageLives = [];
   });
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -137,26 +144,75 @@ describe.skipIf(!existsSync(file))("getModel with live FPL", () => {
     await getModel();
     await getModel();
     expect(down.mock.calls.length).toBe(calls); // within the retry window: no new attempts
-    expect(afterCallbacks).toHaveLength(0);
+    expect(pageLives.at(-1)).toBeLessThanOrEqual(60); // and the fallback page isn't kept for long
   });
 
-  it("refreshes in the background once the data is older than five minutes", async () => {
+  it("fetches FPL again once the data is older than five minutes, so a page is never cached with old news", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(Date.parse(snapshot.fetchedAt));
     const bootstrap = structuredClone(fpl.bootstrap);
-    const fetchMock = respond(bootstrap);
-    vi.stubGlobal("fetch", fetchMock);
+    vi.stubGlobal("fetch", respond(bootstrap));
     const { getModel } = await import("./source");
     await getModel();
-    expect(afterCallbacks).toHaveLength(0);
 
     bootstrap.elements.find((e) => e.id === starter.id)!.news = "Suspended for one match";
     vi.setSystemTime(Date.parse(snapshot.fetchedAt) + 6 * 60_000);
-    const stale = await getModel();
-    expect(stale.players.find((p) => p.id === starter.id)!.news).not.toBe("Suspended for one match"); // no waiting on FPL
-    expect(afterCallbacks).toHaveLength(1);
-    await afterCallbacks[0]();
     expect((await getModel()).players.find((p) => p.id === starter.id)!.news).toBe("Suspended for one match");
+  });
+
+  it("doesn't re-run the simulations when a refresh brings nothing new", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.parse(snapshot.fetchedAt));
+    const fetchMock = respond(structuredClone(fpl.bootstrap));
+    vi.stubGlobal("fetch", fetchMock);
+    const { getModel } = await import("./source");
+    const first = await getModel();
+    const calls = fetchMock.mock.calls.length;
+    vi.setSystemTime(Date.parse(snapshot.fetchedAt) + 6 * 60_000);
+    expect(await getModel()).toBe(first);
+    expect(fetchMock.mock.calls.length).toBeGreaterThan(calls);
+  });
+
+  it("keeps a page only briefly when FPL is too slow and the page had to go ahead with old data", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout"] });
+    vi.setSystemTime(Date.parse(snapshot.fetchedAt));
+    vi.stubGlobal("fetch", respond(structuredClone(fpl.bootstrap)));
+    const { getModel } = await import("./source");
+    await getModel();
+    pageLives = [];
+
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+    vi.setSystemTime(Date.parse(snapshot.fetchedAt) + 6 * 60_000);
+    const rendering = getModel();
+    await vi.advanceTimersByTimeAsync(6000);
+    expect((await rendering).players.length).toBeGreaterThan(400);
+    expect(pageLives.at(-1)).toBe(60);
+  });
+
+  it("caches every FPL field the app reads", async () => {
+    vi.stubGlobal("fetch", respond(fpl.bootstrap));
+    const { fetchCore } = await import("./live");
+    const raw = { fetchedAt: snapshot.fetchedAt, newGameweeks: {} };
+    const cached = JSON.parse(JSON.stringify(await fetchCore())) as Awaited<ReturnType<typeof fetchCore>>;
+    expect(overlayLive(snapshot, { ...raw, ...cached })).toEqual(overlayLive(snapshot, { ...raw, ...fpl }));
+  });
+
+  it("uses the same page lifetime as the layout", () => {
+    const read = (f: string, re: RegExp) => readFileSync(path.join(process.cwd(), "src", f), "utf8").match(re)?.[1];
+    const life = read("lib/data/source.ts", /PAGE_LIFE_S = (\d+)/);
+    expect(life).toBeDefined();
+    expect(read("app/layout.tsx", /export const revalidate = (\d+)/)).toBe(life);
+  });
+
+  it("never lets a page outlive the deadline it counts down to", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.parse(snapshot.fetchedAt));
+    vi.stubGlobal("fetch", respond(structuredClone(fpl.bootstrap)));
+    const { getModel } = await import("./source");
+    const { deadline } = await getModel();
+    vi.setSystemTime(Date.parse(deadline!) - 90_000);
+    await getModel();
+    expect(pageLives.at(-1)).toBe(90);
   });
 
   it("moves to the next gameweek on the first request after a deadline, without waiting for the refresh cycle", async () => {

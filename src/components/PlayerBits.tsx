@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import type { PlayerSummary } from "@/lib/types";
 import { Delta, PlayerAvatar, StatusPill } from "@/components/ui/primitives";
 import { cx, price, pts } from "@/lib/format";

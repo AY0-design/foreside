@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { Inter, Geist_Mono } from "next/font/google";
 import { Dock } from "@/components/Nav";
 import { Countdown } from "@/components/Countdown";
@@ -11,8 +11,9 @@ import "./globals.css";
 const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
-// Data comes from data/snapshot.json, which `npm run sync` refreshes at any time — never prerender.
-export const dynamic = "force-dynamic";
+// Every page is cached and re-rendered in the background at most once per 15 minutes. Rendering per
+// visit used up the hosting plan's CPU allowance. Pages near a deadline expire sooner: see getModel.
+export const revalidate = 900;
 
 export const metadata: Metadata = {
   title: { default: "Foreside", template: "%s · Foreside" },
